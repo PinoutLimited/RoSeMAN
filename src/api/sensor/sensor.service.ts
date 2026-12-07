@@ -32,6 +32,20 @@ interface MarkerSensorItem extends SensorListEntry {
   sensors?: Array<{ sensor_id: string; device_model?: string }>;
 }
 
+/** Строка каталога сенсоров для приложения: где он и с какого времени на карте. */
+export interface DirectoryEntry {
+  sensor_id: string;
+  device_model: string;
+  owner?: string;
+  /** Последнее измерение, unix seconds. */
+  timestamp: number;
+  /** Первое измерение сенсора за всю историю, unix seconds. */
+  first_seen: number | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+}
+
 /** Признак insight-сенсора по полю device_model (регистронезависимо). */
 const INSIGHT_REGEX = /insight/i;
 
@@ -41,11 +55,51 @@ const INSIGHT_REGEX = /insight/i;
  */
 @Injectable()
 export class SensorService {
+  /** Первое измерение сенсора не меняется, поэтому считается один раз на процесс. */
+  private readonly firstSeen = new Map<string, number>();
+
   constructor(
     private readonly measurementRepo: MeasurementRepository,
     private readonly sensorRepo: SensorRepository,
     private readonly govSources: GovSourceRepository,
   ) {}
+
+  /**
+   * Каталог сенсоров сети с измерениями за период (без государственных станций):
+   * тип, владелец, город и страна, первое и последнее измерение. Для выбора
+   * сенсора из списка в приложении sensors.social.
+   * @param start - начало диапазона (unix timestamp)
+   * @param end - конец диапазона (unix timestamp)
+   */
+  async getDirectory(start: number, end: number): Promise<DirectoryEntry[]> {
+    const sensors = (
+      await this.measurementRepo.findMarkerSensorsInRange(start, end)
+    ).filter((s) => s.device_model !== 'gov');
+    const places = new Map(
+      (await this.sensorRepo.findPlaces(sensors.map((s) => s.sensor_id))).map(
+        (p) => [p.sensor_id, p],
+      ),
+    );
+    const missing = sensors.filter((s) => !this.firstSeen.has(s.sensor_id));
+    for (const s of missing) {
+      const first = await this.measurementRepo.findFirstTimestamp(s.sensor_id);
+      if (first !== null) this.firstSeen.set(s.sensor_id, first);
+    }
+    return sensors.map((s) => {
+      const place = places.get(s.sensor_id);
+      const entry: DirectoryEntry = {
+        sensor_id: s.sensor_id,
+        device_model: s.device_model,
+        timestamp: s.timestamp,
+        first_seen: this.firstSeen.get(s.sensor_id) ?? null,
+        city: place?.city || null,
+        state: place?.state || null,
+        country: place?.country || null,
+      };
+      if (s.owner) entry.owner = s.owner;
+      return entry;
+    });
+  }
 
   /**
    * Возвращает максимальное значение измерения заданного типа

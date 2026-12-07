@@ -98,6 +98,23 @@ export class SensorV2Controller {
   }
 
   /**
+   * Каталог сенсоров с измерениями за период: город, страна, первое и последнее
+   * измерение. Для списка сенсоров в приложении sensors.social.
+   * GET /api/v2/sensor/directory/:start/:end
+   * @param start - начало диапазона (unix timestamp)
+   * @param end - конец диапазона (unix timestamp)
+   */
+  @Get('directory/:start/:end')
+  @UseGuards(DateRangeGuard)
+  async getDirectory(
+    @Param('start', ParseIntPipe) start: number,
+    @Param('end', ParseIntPipe) end: number,
+  ): Promise<{ result: unknown[] }> {
+    const result = await this.sensorService.getDirectory(start, end);
+    return { result };
+  }
+
+  /**
    * Возвращает список идентификаторов всех сенсоров указанного владельца.
    * Владелец определяется по полю owner коллекции measurement.
    * GET /api/v2/sensor/owner/:owner

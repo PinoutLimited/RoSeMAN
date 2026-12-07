@@ -57,6 +57,29 @@ export class SensorRepository {
    * @param location - объект с city, state, country
    */
   /**
+   * Город, регион и страна по sensor_id (обратное геокодирование, коллекция sensor).
+   * Сенсоры без записи в ответ не попадают.
+   * @param sensorIds - идентификаторы сенсоров
+   */
+  async findPlaces(sensorIds: string[]): Promise<
+    Array<{
+      sensor_id: string;
+      city: string | null;
+      state: string | null;
+      country: string | null;
+    }>
+  > {
+    if (sensorIds.length === 0) return [];
+    return this.model
+      .find(
+        { sensor_id: { $in: sensorIds } },
+        { _id: 0, sensor_id: 1, city: 1, state: 1, country: 1 },
+      )
+      .lean()
+      .exec();
+  }
+
+  /**
    * Возвращает список городов, сгруппированных по странам и регионам.
    * Исключает сенсоры без заполненного city.
    */
