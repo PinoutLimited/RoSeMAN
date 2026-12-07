@@ -216,6 +216,20 @@ export class MeasurementRepository {
   }
 
   /**
+   * Время первого измерения сенсора (unix seconds) или null, если измерений нет.
+   * Одна выборка по индексу { sensor_id, timestamp }.
+   * @param sensorId - идентификатор сенсора
+   */
+  async findFirstTimestamp(sensorId: string): Promise<number | null> {
+    const doc = await this.model
+      .findOne({ sensor_id: sensorId }, { _id: 0, timestamp: 1 })
+      .sort({ timestamp: 1 })
+      .lean<{ timestamp: number }>()
+      .exec();
+    return doc?.timestamp ?? null;
+  }
+
+  /**
    * Возвращает список уникальных сенсоров для отображения маркеров
    * в указанном временном диапазоне: urban-сенсоры (device_model содержит
    * "urban" либо не указан) и insight-сенсоры (device_model содержит
